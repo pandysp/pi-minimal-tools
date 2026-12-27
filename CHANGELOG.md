@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Claude's notes between tool calls show as text with a dim `· summary`, like in Claude Code, at every level. Before, pi hid them behind `Thinking...`, and level 1 hid them completely. They are Anthropic's short summaries: Claude's exact words never reach pi. A note starts a new summary line, like the agent's other text.
+
 ## 0.1.5
 
 - Level 1 hides the agent's `Thinking...` once the same message goes on with text or a tool call, without leaving a blank line. The thinking still in progress stays visible, like the latest call. Levels 2 and 3 are unchanged. If a pi update removes what this relies on, the session starts with an error.
