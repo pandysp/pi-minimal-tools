@@ -44,38 +44,44 @@ const STATE = Symbol("levels");
 interface RowState {
 	/** The row draws its group's summary at level 1; set by renderCall, which pi calls before renderResult. */
 	head?: boolean;
+	/** An odd number of clicks on this row went to the summary, so pi's expanded flag is the wrong way round for the row. */
+	flipped?: boolean;
 	/** pi's expanded flag at the last renderCall: a click on the summary is a change of it. */
 	expanded?: boolean;
 	call?: Component;
 	result?: Component;
 	frame?: Box;
 }
+/** The summary's own row always draws collapsed. */
+const isExpanded = (row: RowState, flag: boolean) => !row.head && flag !== !!row.flipped;
 const rowState = (state: Record<PropertyKey, unknown>) => (state[STATE] ??= {}) as RowState;
 
-/** Groups opened by a click on their summary line: the click expands the first row, which draws the summary. */
+/** Groups opened by a click on their summary line, by their first call: the summary moves to later calls while the agent works. */
 const opened = new Set<string>();
 
 /**
- * What a row draws at level 1. A folded call draws nothing, except the group's first folded call, which draws
- * the summary line (and its own row below it when the group is opened). Other calls draw their normal row.
+ * What a row draws at level 1. A folded call draws nothing, except the group's last folded call, which draws
+ * the summary line (below its own row when the group is opened). So the line sits below the agent's notes and right
+ * above its answer. Other calls draw their normal row.
  */
-type Fold = "row" | "nested" | "nothing" | { summary: string; open: boolean };
+type Fold = "row" | "nested" | "nothing" | { summary: string; open: boolean; group: string };
 function fold(toolCallId: string, theme: Theme): Fold {
 	if (level !== 1) return "row";
 	const group = groupOf(toolCallId);
 	if (!group || !folds(group.calls.get(toolCallId))) return "row";
-	const head = group.ids.find((id) => folds(group.calls.get(id)))!;
-	const open = opened.has(head);
+	const head = group.ids.findLast((id) => folds(group.calls.get(id)))!;
+	const open = opened.has(group.ids[0]);
 	if (head !== toolCallId) return open ? "nested" : "nothing";
 	const text = summarize(group.ids.map((id) => group.calls.get(id)!));
 	// ▸ closed, ▾ open, in grey: it reads as a heading, not as a command. Only "(N failed)" is red.
 	const words = text.split(/( \(\d+ failed\))/).map((part, i) => theme.fg(i % 2 ? "error" : "muted", part)).join("");
-	return { summary: `${dot("running", open ? "▾" : "▸")} ${words}${theme.fg("dim", " (ctrl+o to expand)")}`, open };
+	return { summary: `${dot("running", open ? "▾" : "▸")} ${words}${theme.fg("dim", " (ctrl+o to expand)")}`, open, group: group.ids[0] };
 }
 
-/** The rows of an opened group, 2 columns to the right of their summary line. */
+/** The rows of an opened group, each in its own place, 2 columns to the right of their summary line. */
 const nest = (draw: (width: number) => string[], width: number) => draw(width - 2).map((line) => `  ${line}`);
-const isHead = (fold: Fold) => typeof fold === "object";
+/** The summary line, for the row that draws it. */
+const summaryLine = (f: Fold, width: number) => (typeof f === "object" ? [...(f.open ? [""] : []), truncateToWidth(f.summary, width)] : []);
 
 /**
  * A tool row that folds into its group's summary at level 1 (see fold). Rows always draw in pi's "self"
@@ -92,16 +98,20 @@ export function hideable(renderers: ToolRenderers): ToolRenderers {
 			const row = rowState(ctx.state);
 			// At level 1 pi expands a row only on a click. On the summary's row that opens the group, and the
 			// row itself still draws collapsed.
-			row.head = level === 1 && isHead(fold(ctx.toolCallId, theme));
+			const now = fold(ctx.toolCallId, theme);
+			row.head = typeof now === "object";
 			// A click flips the flag. Toggle on the change, not the value: the row may have been clicked while it
 			// was still the latest call, before it folded. Ctrl+O redraws every row at level 2 or 3, which closes it.
 			const clicked = row.expanded !== undefined && row.expanded !== ctx.expanded;
 			row.expanded = ctx.expanded;
-			if (level !== 1) opened.delete(ctx.toolCallId);
-			else if (row.head && clicked) {
-				if (!opened.delete(ctx.toolCallId)) opened.add(ctx.toolCallId);
+			if (level !== 1) {
+				opened.delete(ctx.toolCallId);
+				row.flipped = false;
+			} else if (typeof now === "object" && clicked) {
+				if (!opened.delete(now.group)) opened.add(now.group);
+				row.flipped = !row.flipped;
 			}
-			const expanded = row.head ? false : ctx.expanded;
+			const expanded = isExpanded(row, ctx.expanded);
 			// Each renderer gets back its own previous component, as pi would hand it. If it throws, pi draws
 			// its generic call line instead, and the result has to be drawn on its own (see renderResult).
 			const previous = row.call;
@@ -114,25 +124,27 @@ export function hideable(renderers: ToolRenderers): ToolRenderers {
 					const own = (w: number) => (ownShell ? row.call!.render(w) : framed(row, theme, ctx).render(w));
 					if (f === "row") return own(width);
 					if (f === "nested") return nest(own, width);
-					return [truncateToWidth(f.summary, width), ...(f.open ? ["", ...nest(own, width)] : [])];
+					// The summary goes below the result. A result renderer that threw leaves it to us.
+					return [...(f.open ? nest(own, width) : []), ...(row.result ? [] : summaryLine(f, width))];
 				},
 				invalidate: () => row.call?.invalidate(),
 			};
 		},
 		renderResult(res, options, theme, ctx) {
 			const row = rowState(ctx.state);
-			const expanded = row.head ? false : options.expanded;
+			const expanded = isExpanded(row, options.expanded);
 			// Never draw an older result: if this renderer throws, pi draws its generic result instead.
 			const previous = row.result;
 			row.result = undefined;
 			row.result = result(res, { ...options, expanded }, theme, { ...ctx, expanded, lastComponent: previous });
 			// In our frame the result is drawn together with the call, unless the call renderer threw.
-			if (!ownShell && row.call) return { render: () => [], invalidate() {} };
+			if (!ownShell && row.call) return { render: (width) => summaryLine(fold(ctx.toolCallId, theme), width), invalidate() {} };
 			return {
 				render: (width) => {
 					const f = fold(ctx.toolCallId, theme);
 					if (f === "row") return row.result!.render(width);
-					return f === "nested" || (typeof f === "object" && f.open) ? nest((w) => row.result!.render(w), width) : [];
+					const shown = f === "nested" || (typeof f === "object" && f.open);
+					return [...(shown ? nest((w) => row.result!.render(w), width) : []), ...summaryLine(f, width)];
 				},
 				invalidate: () => row.result?.invalidate(),
 			};

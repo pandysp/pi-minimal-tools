@@ -169,19 +169,19 @@ describe("Ctrl+O cycles 1 → 2 → 3 → 1 on pi's own expanded flag", () => {
 	});
 });
 
-describe("level 1: one summary line per group", () => {
-	it("the group's first finished call draws the summary in a fixed order with failures per kind; the others draw nothing", () => {
+describe("level 1: one summary line per turn", () => {
+	it("the last finished call draws the summary in a fixed order with failures per kind; the others draw nothing", () => {
 		const { c, calls } = oneGroup();
 		session({ sm: c.sm });
 		const drawn = calls.map(([id, tool, args, result]) => row(id, tool, args, result));
-		expect(drawn[0]).toEqual(["▸ Ran 2 commands (1 failed), created 1 file, read 1 file, edited 1 file, and 1 more action (ctrl+o to expand)"]);
-		for (const lines of drawn.slice(1)) expect(lines).toEqual([]);
+		expect(drawn.at(-1)).toEqual(["▸ Ran 2 commands (1 failed), created 1 file, read 1 file, edited 1 file, and 1 more action (ctrl+o to expand)"]);
+		for (const lines of drawn.slice(0, -1)) expect(lines).toEqual([]);
 	});
 
 	it("the summary marker is grey, also when a call failed; only the failed count is red", () => {
 		const { c, calls } = oneGroup();
 		session({ sm: c.sm });
-		const [id, tool, args, result] = calls[0];
+		const [id, tool, args, result] = calls.at(-1)!;
 		const r = liveRow(wrapped(definitions[tool]), args, { id });
 		r.output(result.text);
 		const line = r.render(160).join("");
@@ -193,7 +193,7 @@ describe("level 1: one summary line per group", () => {
 		expect(colourBefore(" (1 failed)")).not.toBe(colourBefore("Ran 2 commands"));
 	});
 
-	it("your messages and the agent's text end a group; its thinking does not", () => {
+	it("your messages end a group; the agent's text, notes and thinking do not", () => {
 		const c = chat();
 		c.user("go");
 		c.assistant([["b1", "bash", { command: "ls" }]]);
@@ -202,28 +202,17 @@ describe("level 1: one summary line per group", () => {
 		c.result("b2", "bash", "/tmp");
 		c.assistant([["b3", "bash", { command: "date" }]], { text: "Now the date." });
 		c.result("b3", "bash", "today");
-		c.user("again");
-		c.assistant([["b4", "bash", { command: "whoami" }]]);
+		c.assistant([["b4", "bash", { command: "id" }]], { thinking: "Found the date.", thinkingSignature: NARRATION_SIGNATURE });
 		c.result("b4", "bash", "me");
 		c.assistant([], { text: "Done." });
-		session({ sm: c.sm });
-		expect(row("b1", "bash", { command: "ls" }, { text: "a.txt" })).toEqual(["▸ Ran 2 commands (ctrl+o to expand)"]);
-		expect(row("b2", "bash", { command: "pwd" }, { text: "/tmp" })).toEqual([]);
-		expect(row("b3", "bash", { command: "date" }, { text: "today" })).toEqual(["▸ Ran 1 command (ctrl+o to expand)"]);
-		expect(row("b4", "bash", { command: "whoami" }, { text: "me" })).toEqual(["▸ Ran 1 command (ctrl+o to expand)"]);
-	});
-
-	it("Claude's note between tool calls ends a group, like its text", () => {
-		const c = chat();
-		c.user("go");
-		c.assistant([["b1", "bash", { command: "ls" }]]);
-		c.result("b1", "bash", "a.txt");
-		c.assistant([["b2", "bash", { command: "pwd" }]], { thinking: "Found a.txt.", thinkingSignature: NARRATION_SIGNATURE });
-		c.result("b2", "bash", "/tmp");
+		c.user("again");
+		c.assistant([["b5", "bash", { command: "whoami" }]]);
+		c.result("b5", "bash", "me");
 		c.assistant([], { text: "Done." });
 		session({ sm: c.sm });
-		expect(row("b1", "bash", { command: "ls" }, { text: "a.txt" })).toEqual(["▸ Ran 1 command (ctrl+o to expand)"]);
-		expect(row("b2", "bash", { command: "pwd" }, { text: "/tmp" })).toEqual(["▸ Ran 1 command (ctrl+o to expand)"]);
+		for (const [id, command] of [["b1", "ls"], ["b2", "pwd"], ["b3", "date"]]) expect(row(id, "bash", { command }, { text: "x" })).toEqual([]);
+		expect(row("b4", "bash", { command: "id" }, { text: "me" })).toEqual(["▸ Ran 4 commands (ctrl+o to expand)"]);
+		expect(row("b5", "bash", { command: "whoami" }, { text: "me" })).toEqual(["▸ Ran 1 command (ctrl+o to expand)"]);
 	});
 
 	it("an extension message ends a group only when pi shows it", () => {
@@ -238,8 +227,8 @@ describe("level 1: one summary line per group", () => {
 		c.result("b3", "bash", "today");
 		c.assistant([], { text: "Done." });
 		session({ sm: c.sm });
-		expect(row("b1", "bash", { command: "ls" }, { text: "a.txt" })).toEqual(["▸ Ran 2 commands (ctrl+o to expand)"]);
-		expect(row("b2", "bash", { command: "pwd" }, { text: "/tmp" })).toEqual([]);
+		expect(row("b1", "bash", { command: "ls" }, { text: "a.txt" })).toEqual([]);
+		expect(row("b2", "bash", { command: "pwd" }, { text: "/tmp" })).toEqual(["▸ Ran 2 commands (ctrl+o to expand)"]);
 		expect(row("b3", "bash", { command: "date" }, { text: "today" })).toEqual(["▸ Ran 1 command (ctrl+o to expand)"]);
 	});
 
@@ -279,7 +268,7 @@ describe("level 1: one summary line per group", () => {
 		expect(row("b2", "bash", { command: "pwd" }).join("\n")).toContain("$ pwd");
 	});
 
-	it("a click on the summary opens the group: the summary stays on top and every row shows; a second click closes it", () => {
+	it("a click on the summary opens the group: every row shows above the summary; a second click closes it", () => {
 		const { c, calls } = oneGroup();
 		session({ sm: c.sm });
 		const rows = calls.map(([id, tool, args, result]) => {
@@ -290,16 +279,44 @@ describe("level 1: one summary line per group", () => {
 		const screen = () => plain(rows.flatMap((r) => r.render(160))).filter((l) => l.trim());
 		expect(screen()).toEqual(["▸ Ran 2 commands (1 failed), created 1 file, read 1 file, edited 1 file, and 1 more action (ctrl+o to expand)"]);
 		// pi's own click handling: a click on a row toggles that row's expanded flag.
-		rows[0].expand(true);
+		rows.at(-1)!.expand(true);
 		const open = screen();
-		expect(open[0]).toBe("▾ Ran 2 commands (1 failed), created 1 file, read 1 file, edited 1 file, and 1 more action (ctrl+o to expand)");
+		expect(open.at(-1)).toBe("▾ Ran 2 commands (1 failed), created 1 file, read 1 file, edited 1 file, and 1 more action (ctrl+o to expand)");
 		// The rows sit 2 columns to the right of the summary line.
-		expect(open.slice(1).filter((line) => !line.startsWith("  "))).toEqual([]);
+		expect(open.slice(0, -1).filter((line) => !line.startsWith("  "))).toEqual([]);
 		for (const text of ["Listed 1 directory", "$ cat missing.txt", "read a.txt", "write b.txt", "edit b.txt", "custom"]) expect(open.join("\n")).toContain(text);
 		// The summary's own row draws collapsed, like the others.
 		expect(open.join("\n")).not.toContain("Took");
-		rows[0].expand(false);
+		rows.at(-1)!.expand(false);
 		expect(screen()).toEqual(["▸ Ran 2 commands (1 failed), created 1 file, read 1 file, edited 1 file, and 1 more action (ctrl+o to expand)"]);
+	});
+
+	it("while the agent works, the summary moves to the latest folded call; an opened group stays open and one click closes it", () => {
+		const c = chat();
+		const rows: ReturnType<typeof liveRow>[] = [];
+		const run = (id: string, command: string) => {
+			c.assistant([[id, "bash", { command }]]);
+			const r = liveRow(wrapped(definitions.bash), { command }, { id });
+			r.output(`out ${id}`);
+			c.result(id, "bash", `out ${id}`);
+			rows.push(r);
+		};
+		const screen = () => plain(rows.flatMap((r) => r.render(160))).filter((l) => l.trim());
+		run("b1", "echo one");
+		run("b2", "echo two");
+		session({ sm: c.sm });
+		expect(screen()[0]).toBe("▸ Ran 1 command (ctrl+o to expand)");
+		rows[0].expand(true);
+		expect(screen()[2]).toBe("▾ Ran 1 command (ctrl+o to expand)");
+		run("b3", "echo three");
+		const open = screen();
+		expect(open.filter((l) => l.includes("Ran "))).toEqual(["▾ Ran 2 commands (ctrl+o to expand)"]);
+		expect(open.indexOf("▾ Ran 2 commands (ctrl+o to expand)")).toBeGreaterThan(open.findIndex((l) => l.includes("$ echo two")));
+		// The first row took that click for the summary: pi redraws it with its flag still on, and it stays collapsed.
+		rows[0].expand(true);
+		expect(screen().join("\n")).not.toContain("Took");
+		rows[1].expand(true);
+		expect(screen()[0]).toBe("▸ Ran 2 commands (ctrl+o to expand)");
 	});
 
 	it("a click on the latest row before it folds does not swallow the first click on its summary", () => {
@@ -325,7 +342,7 @@ describe("level 1: one summary line per group", () => {
 		});
 		const pi = session({ sm: c.sm, rows });
 		const screen = () => plain(rows.flatMap((r) => r.render(160))).filter((l) => l.trim());
-		rows[0].expand(true);
+		rows.at(-1)!.expand(true);
 		expect(screen().length).toBeGreaterThan(1);
 		await pi.ctrlO();
 		await pi.ctrlO();
@@ -342,7 +359,7 @@ describe("level 1: one summary line per group", () => {
 			r.output(result.text, { isError: result.isError });
 			return r;
 		});
-		rows[0].expand(true);
+		rows.at(-1)!.expand(true);
 		const before = plain(rows[2].render(160)).join("\n");
 		rows[2].expand(true);
 		expect(plain(rows[2].render(160)).join("\n")).not.toBe(before);
@@ -357,7 +374,7 @@ describe("level 1: one summary line per group", () => {
 		c.result("m1", "codemode", "Script completed\nWall time 0.1 seconds\nOutput:\n1", { details: { calls: [{ name: "read", args: "{}", status: "error", durationMs: 1 }] } });
 		c.assistant([], { text: "Done." });
 		session({ sm: c.sm });
-		expect(row("g1", "bash", { command: "grep zzz notes.txt" }, { text: "(no output)\n\nCommand exited with code 1", isError: true })).toEqual([
+		expect(row("m1", "codemode", { code: "return 1;" }, { text: "Script completed" })).toEqual([
 			"▸ Ran 1 command, and 1 more action (1 failed) (ctrl+o to expand)",
 		]);
 	});

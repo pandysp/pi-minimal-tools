@@ -9,9 +9,7 @@ it("Claude's notes between tool calls show as text in real pi; its reasoning sta
 			.tools.map((line) => line.replaceAll("\u00a0", " ").trimEnd())
 			.filter(Boolean);
 	const note = " Found three files, so I am running the tests next. · summary";
-	const group = "▸ Ran 1 command (ctrl+o to expand)";
-
-	expect(await shown(true)).toEqual([group, note, group]);
+	expect(await shown(true)).toEqual([note, "▸ Ran 2 commands (ctrl+o to expand)"]);
 	const [stock, level2] = [await shown(false), await shown(true, 1)];
 	expect(level2).toContain(note);
 	expect(level2.filter((line) => line === " Thinking...")).toHaveLength(2);
