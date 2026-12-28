@@ -2,8 +2,8 @@
  * Claude 5 models' notes between tool calls arrive as thinking blocks: Anthropic replaces all but very short or
  * very long ones with a one- or two-sentence summary, written for the user. pi takes them for reasoning and hides
  * them behind "Thinking...". The block's signature says which it is: base64 protobuf whose readable header
- * holds the kind in field 8, "narration" for these notes and "thinking" for reasoning. That header is not documented:
- * if Anthropic changes it, the notes are drawn as thinking again, as in stock pi.
+ * holds the kind in field 8, "narration" for these notes and "thinking" for reasoning. Anthropic's docs call the signature
+ * opaque and say not to parse it: if that header changes, the notes are drawn as thinking again, as in stock pi.
  */
 
 export interface Block {

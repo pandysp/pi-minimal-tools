@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Claude's notes between tool calls show as text with a dim `· summary`, like in Claude Code, at every level. Before, pi hid them behind `Thinking...`, and level 1 hid them completely. They are Anthropic's short summaries: Claude's exact words never reach pi. A note starts a new summary line, like the agent's other text.
+- Claude's notes between tool calls show as text with a dim `· summary`, like in Claude Code, at every level. Before, pi hid them behind `Thinking...`, and level 1 hid them completely. They are Anthropic's short summaries: Claude's exact words reach pi only encrypted. A note starts a new summary line, like the agent's other text.
 
 ## 0.1.5
 
