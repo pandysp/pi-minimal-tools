@@ -60,7 +60,7 @@ A change users notice gets an entry under `Unreleased` in [CHANGELOG.md](CHANGEL
 
 ## Releasing
 
-Pushing a `v<version>` tag publishes to npm with provenance, then creates the GitHub Release from that version’s changelog. CI replays fixtures on pi 1.0.3, 1.6.0 and 1.12.0. Run the live provider tests locally before releasing. Disable any other installed copy of this extension first; the tests already exclude this checkout.
+Pushing a `v<version>` tag publishes to npm with provenance, then creates the GitHub Release from that version’s changelog. CI replays fixtures on pi 1.0.3 and 1.12.0. Run the live provider tests locally before releasing. Disable any other installed copy of this extension first; the tests already exclude this checkout.
 
 1. Run the full test command above locally, with tmux and a configured model. All tests must pass.
 2. Move the `Unreleased` entries in `CHANGELOG.md` under the new version, set the same version in `package.json` and `package-lock.json`, and merge that to `main`.

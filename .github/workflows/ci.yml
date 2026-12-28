@@ -30,7 +30,7 @@ jobs:
     timeout-minutes: 10
     strategy:
       matrix:
-        pi: ['1.0.3', '1.6.0', '1.12.0']
+        pi: ['1.0.3', '1.12.0'] # the oldest supported and the current one
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -38,7 +38,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: sudo apt-get update && sudo apt-get install -y tmux
+      # Without fd and ripgrep, pi's first start downloads them and says so on screen.
+      - run: sudo apt-get update && sudo apt-get install -y tmux ripgrep fd-find && sudo ln -s "$(command -v fdfind)" /usr/local/bin/fd
       - run: npm install --prefix "$RUNNER_TEMP/pi" "@earendil-works/pi-coding-agent@$PI_VERSION"
         env:
           PI_VERSION: ${{ matrix.pi }}
