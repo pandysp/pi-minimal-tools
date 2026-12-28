@@ -23,11 +23,30 @@ jobs:
       - run: npm ci
       - run: npm ls --depth=0
       - run: npm run check
-      # The real-pi tests (*.e2e.test.ts) need tmux, a model and a full pi setup: run them locally before a release.
       - run: npm run test:unit
 
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      matrix:
+        pi: ['1.0.3', '1.12.0'] # the oldest supported and the current one
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # Without fd and ripgrep, pi's first start downloads them and says so on screen.
+      - run: sudo apt-get update && sudo apt-get install -y tmux ripgrep fd-find && sudo ln -s "$(command -v fdfind)" /usr/local/bin/fd
+      - run: npm install --prefix "$RUNNER_TEMP/pi" "@earendil-works/pi-coding-agent@$PI_VERSION"
+        env:
+          PI_VERSION: ${{ matrix.pi }}
+      - run: PI_TEST_BIN="$RUNNER_TEMP/pi/node_modules/.bin/pi" npm run test:replay
+
   publish:
-    needs: check
+    needs: [check, replay]
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -43,4 +62,23 @@ jobs:
       - run: npm install -g npm@latest
       - name: Tag matches package.json
         run: test "v$(node -p 'require("./package.json").version')" = "$GITHUB_REF_NAME"
+      - name: Validate release notes before publishing
+        run: node scripts/release-notes.mjs "${GITHUB_REF_NAME#v}" > "$RUNNER_TEMP/release-notes.md"
       - run: npm publish --provenance --access public
+
+  release:
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Create GitHub Release from this version’s changelog
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node scripts/release-notes.mjs "${GITHUB_REF_NAME#v}" > "$RUNNER_TEMP/release-notes.md"
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/release-notes.md"

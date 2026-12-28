@@ -10,7 +10,7 @@ Claude Code-style tool rows for [pi](https://pi.dev): the rows that matter stand
 | `write run.sh` + the first 10 lines of the file | `⏺ write run.sh` + the first 3 lines + `… +37 lines (ctrl+o to expand)` |
 | `codemode` + up to 10 lines of script | `⏺ codemode` + the first 2 lines of the script, then `…` |
 
-- **Dedicated `grep`, `find` and `ls` tools** are one grey summary line from the start: `Searching for 1 pattern…` while they run, `Searched for 1 pattern` once done. Empty results collapse too. Limited or truncated results keep a yellow `[truncated]` at the start, even in narrow panes; Ctrl+O shows the original notices and results. Running calls keep stock pi’s drawing with a grey dot. Failures get a red dot and show the whole error without expanding.
+- **Dedicated `grep`, `find` and `ls` tools** are one grey summary line from the start: `Searching for 1 pattern…` while they run, `Searched for 1 pattern` once done. Empty results collapse too. Limited or truncated results keep a yellow `[truncated]` at the start, even in narrow panes; Ctrl+O shows the original notices and results. Failures get a red dot and show the whole error without expanding.
 - **Shell look-around commands** (a single `ls`, `cat`, `head`, `tail`, `wc`, `grep`, `rg` or `find` inside the `bash` tool) are one grey line from the start: `Listing 1 directory…`, `Reading 1 file…` or `Searching for 1 pattern…` while they run, then `Listed 1 directory`, `Read 1 file` or `Searched for 1 pattern`. The dedicated `read` tool stays unchanged.
 - **Other shell commands** get a full row with the first 3 output lines. A written file shows its first 3 lines the same way.
 - **Long commands are cut like in Claude Code:** at most 2 lines and 160 characters, then `…`.
@@ -51,17 +51,18 @@ Why it looks this way, and where it deliberately differs from Claude Code: [docs
 ```sh
 npm install
 npm run check       # types
-npm run test:unit   # what CI runs on every push and pull request
-npm test            # everything, including real-pi tests: they need tmux and a model, and may take a few minutes
+npm run test:unit
+PI_TEST_BIN="$(command -v pi)" npm run test:replay # real terminal, synthetic sessions; needs tmux and pi, no login
+PI_TEST_BIN="$(command -v pi)" npm test # includes live comparisons with your configured pi
 ```
 
 A change users notice gets an entry under `Unreleased` in [CHANGELOG.md](CHANGELOG.md), in the same change.
 
 ## Releasing
 
-Pushing a `v<version>` tag makes GitHub Actions publish to npm, with a provenance record and no token. CI cannot run the real-pi tests, so run them before you release.
+Pushing a `v<version>` tag publishes to npm with provenance, then creates the GitHub Release from that version’s changelog. CI replays fixtures on pi 1.0.3 and 1.12.0. Run the live provider tests locally before releasing. Disable any other installed copy of this extension first; the tests already exclude this checkout.
 
-1. Run `npm test` locally, real-pi tests included. All must pass.
+1. Run the full test command above locally, with tmux and a configured model. All tests must pass.
 2. Move the `Unreleased` entries in `CHANGELOG.md` under the new version, set the same version in `package.json` and `package-lock.json`, and merge that to `main`.
 3. Tag the merge commit and push the tag: `git tag v<version> && git push origin v<version>`.
 4. The `publish` job checks that the tag matches `package.json`, runs the checks, and publishes. `npm view pi-minimal-tools _npmUser` should then name GitHub Actions.

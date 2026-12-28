@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { tempDir } from "./helpers/pi";
+import { replayDir } from "./helpers/pi";
 import { countedLines, replay, splitAtToolCalls } from "./helpers/replay";
 
 const region = (screen: string[]) => splitAtToolCalls(screen, "Replay the dedicated read tools.", "Read-tool replay finished.").tools;
 
-describe("dedicated read tools in real pi with the user's full setup", { timeout: 300_000 }, () => {
+describe("dedicated read tools in real pi with an isolated profile", { timeout: 300_000 }, () => {
 	it("the 202-line grep, find and ls collapse; truncation and full errors stay visible", async () => {
-		const cwd = tempDir("look-replay", { defaultTools: ["+grep", "+find", "+ls"] });
+		const cwd = replayDir("look-replay", { defaultTools: ["+grep", "+find", "+ls"] });
 		const stock = region(await replay("session-look.jsonl", false, cwd));
 		const ours = region(await replay("session-look.jsonl", true, cwd, { presses: 1 }));
 		const text = ours.join("\n");
@@ -22,7 +22,7 @@ describe("dedicated read tools in real pi with the user's full setup", { timeout
 	});
 
 	it("Ctrl+O reveals the original call, last grep result and original limit notice", async () => {
-		const cwd = tempDir("look-expanded", { defaultTools: ["+grep", "+find", "+ls"] });
+		const cwd = replayDir("look-expanded", { defaultTools: ["+grep", "+find", "+ls"] });
 		const stock = region(await replay("session-look.jsonl", false, cwd, { presses: 1, height: 600 }));
 		const ours = region(await replay("session-look.jsonl", true, cwd, { presses: 2, height: 600 }));
 		const text = ours.join("\n");

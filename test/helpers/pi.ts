@@ -4,6 +4,9 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { afterAll } from "vitest";
 
+/** No default: under npx and npm, a bare "pi" is this repo's own old copy in node_modules, not the installed one. */
+export const PI_TEST_BIN = process.env.PI_TEST_BIN!;
+if (!PI_TEST_BIN) throw new Error('Set PI_TEST_BIN to the pi to test, e.g. PI_TEST_BIN="$(command -v pi)"');
 export const REPO = resolve(import.meta.dirname, "../..");
 export const EXTENSION = join(REPO, "index.ts");
 export const CAPTURE_EXTENSION = join(REPO, "test/fixtures/capture-payloads.ts");
@@ -21,8 +24,8 @@ const TEMP_ROOT = realpathSync(mkdtempSync(join(tmpdir(), "pi-minimal-tools-")))
 afterAll(() => rmSync(TEMP_ROOT, { recursive: true, force: true }));
 
 /**
- * A fresh project directory for pi runs. Its project settings switch off any installed copy of this
- * package, so a run without `-e EXTENSION` really is stock pi, whether or not the user installed it.
+ * A fresh project directory for full-setup runs. Exclude the local checkouts; other installed
+ * copies (e.g. npm packages) must be disabled before running this live comparison.
  */
 export function tempDir(prefix: string, settings: object = {}): string {
 	const dir = mkdtempSync(join(TEMP_ROOT, `${prefix}-`));
@@ -41,6 +44,14 @@ export function copySession(fixture: string, dir: string): string {
 	const [header, ...rest] = readFileSync(join(REPO, "test/fixtures", fixture), "utf8").split("\n");
 	writeFileSync(target, [JSON.stringify({ ...JSON.parse(header), cwd: dir }), ...rest].join("\n"));
 	return target;
+}
+
+/** UI replays use their own user settings and no project resources or trust prompt. */
+export function replayDir(prefix: string, settings: object = {}): string {
+	const dir = mkdtempSync(join(TEMP_ROOT, prefix + "-"));
+	mkdirSync(join(dir, "profile"));
+	writeFileSync(join(dir, "profile/settings.json"), JSON.stringify(settings));
+	return dir;
 }
 
 export interface PiRun {
@@ -66,9 +77,9 @@ export async function runPi({ cwd, prompt, withExtension, session, flags = [] }:
 	args.push(...(session ? ["--session", session] : ["--no-session", "--session-id", basename(cwd)]), prompt);
 	const printed = await new Promise<string>((done, fail) => {
 		// pi -p reads extra prompt text from a piped stdin and waits for it to close.
-		const child = execFile("pi", args, { cwd, env: { ...process.env, CAPTURE_FILE: captureFile }, timeout: 120_000 }, (error, stdout, stderr) =>
+		const child = execFile(PI_TEST_BIN, args, { cwd, env: { ...process.env, CAPTURE_FILE: captureFile }, timeout: 120_000 }, (error, stdout, stderr) =>
 			error
-				? fail(new Error(`pi failed (code ${error.code}, signal ${error.signal}): ${error.message}\nstdout: ${stdout}\nstderr: ${stderr}`))
+				? fail(new Error(`pi failed (code ${error.code}, signal ${error.signal}): child output withheld because it can contain provider data`))
 				: done(`${stdout}\n${stderr}`),
 		);
 		child.stdin?.end();
