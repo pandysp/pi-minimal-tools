@@ -415,8 +415,8 @@ describe("levels 2 and 3 draw exactly what pi draws without us", () => {
 });
 
 /** A finished row drawn as pi would. */
-function finished(definition: ToolRenderers & { name: string }, args: Record<string, unknown>, result: { text: string; isError?: boolean; details?: unknown }) {
-	const r = liveRow(definition, args);
+function finished(definition: ToolRenderers & { name: string }, args: Record<string, unknown>, result: { text: string; isError?: boolean; details?: unknown }, id?: string) {
+	const r = liveRow(definition, args, { id });
 	r.output(result.text, { isError: result.isError, details: result.details });
 	return r.render();
 }
@@ -445,6 +445,16 @@ describe("third-party renderers that throw: pi's generic fallback, nothing lost 
 		const text = plain(row.render()).join("\n");
 		expect(text).not.toContain("partial output");
 		expect(text).toContain("final text");
+	});
+
+	it.each(["renderCall", "renderResult"] as const)("level 1 keeps its summary line, once, when %s throws on the row that draws it", (broken) => {
+		const c = chat();
+		c.assistant([["x1", "custom", {}]]);
+		c.result("x1", "custom", "done");
+		c.assistant([], { text: "Done." });
+		session({ sm: c.sm });
+		const lines = finished(wrapped({ ...custom, [broken]: () => { throw new Error("broken renderer"); } }), {}, { text: "done" }, "x1");
+		expect(plain(lines).filter((line) => line.includes("1 action"))).toEqual(["▸ 1 action (ctrl+o to expand)"]);
 	});
 });
 
