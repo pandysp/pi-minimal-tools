@@ -17,8 +17,7 @@ Claude Code-style tool rows for [pi](https://pi.dev): the rows that matter stand
 - **codemode scripts are cut the same way.** The list of tool calls the script made and its output are drawn by stock pi, without pi's frame like all rows here.
 - **Failures stand out with a red mark.** Failed bash calls keep their 3-line output preview, with full output on Ctrl+O. Failed write and edit calls keep stock pi’s error drawing. A shell `grep` or `rg` that simply found nothing is not a failure. A failed call inside a codemode script gets a red `✗` line; its error text is on Ctrl+O, as in stock pi.
 - **Claude Code's dots:** green = succeeded, red = failed, grey = running, on bash, write, edit and codemode rows.
-- **Ctrl+O has three levels.** A session starts at level 1: each run of tool calls becomes one line, such as `▸ Ran 3 commands (2 failed), read 1 file (ctrl+o to expand)`: a grey line with a grey ▸, and only the failed count in red. Your messages and the agent's text start a new line; its thinking does not. The latest call keeps its own row until the next call, text or reply starts to appear, so you see what the agent just did. Click a summary line to open its group: the ▸ turns into ▾ and the rows show below it, indented, as at level 2; a second click closes it. Ctrl+O moves to level 2, the rows described above, then to level 3, pi's normal full view, then back to level 1.
-
+- **Ctrl+O has three levels.** A session starts at level 1: each run of tool calls becomes one line, such as `▸ Ran 3 commands (2 failed), read 1 file (ctrl+o to expand)`: a grey line with a grey ▸, and only the failed count in red. Your messages and the agent's text and notes (below) start a new line; its thinking does not. The latest call keeps its own row until the next call, text or reply starts to appear, so you see what the agent just did. Click a summary line to open its group: the ▸ turns into ▾ and the rows show below it, indented, as at level 2; a second click closes it. Ctrl+O moves to level 2, the rows described above, then to level 3, pi's normal full view, then back to level 1.
 - **Claude's notes between tool calls show as text**, with a dim `· summary` at the end, like in Claude Code. Claude 5 models send these notes as thinking, so pi hides them behind `Thinking...`. They are written for you, but Anthropic shortens most of them to a sentence or two, and the original reaches pi only encrypted. Ask the agent to repeat a note if you need more.
 
 Only the display changes. Pi keeps ownership of execution, settings, schemas and codemode’s stored values. The covered tools use pi’s renderer-only hook: their implementations are not replaced or activated. The model gets exactly the same tools, instructions and results as without the extension, which the tests check against real pi.
@@ -29,7 +28,7 @@ Only the display changes. Pi keeps ownership of execution, settings, schemas and
 pi install npm:pi-minimal-tools
 ```
 
-Requires **pi 1.0.3 or newer**. Tested with pi 1.0.3, alongside `@gotgenes/pi-anthropic-auth` and `pi-hydra`.
+Requires **pi 1.0.3 or newer**. Tested with pi 1.0.3 and 1.12.0, alongside `@gotgenes/pi-anthropic-auth` and `pi-hydra`.
 
 ## Good to know
 
@@ -40,6 +39,7 @@ Requires **pi 1.0.3 or newer**. Tested with pi 1.0.3, alongside `@gotgenes/pi-an
 - **Other extensions keep ownership of their tools.** We wrap the next renderer in load order rather than rebuilding its tool. Drawing delegated to stock pi, including Ctrl+O, uses that next renderer. Disabled tools and extensions stay disabled.
 - **Some rows stay visible at level 1.** Tools that come without their own drawing code (pi draws them in its generic grey box) keep their row and start a new summary line after them, because pi does not let extensions reuse that drawing. Pictures from an image read stay as well; pi draws them outside the row.
 - **Level 1 hides `Thinking...` once the agent goes on.** As soon as the same message shows text or a tool call, its `Thinking...` line goes, with no blank line left behind; the thinking still in progress stays, like the latest call. Levels 2 and 3 show it as before, and thinking you show in full with Ctrl+T stays visible. pi offers no way to do this, so the extension hands pi's message row a copy of the message without the thinking (the row, the model and the saved session keep it). That leans on how pi 1.0.3 draws messages: if a pi update removes what the extension relies on, the session starts with a red error instead of quietly showing `Thinking...` again, and the real-pi tests catch other changes.
+- **Claude's notes are recognised by an undocumented label** in the thinking signature that Anthropic sends. If a thinking block from Anthropic has neither known label, pi shows a red error once per session. If you see it, the extension needs updating. Notes that arrive labelled as reasoning would go unnoticed.
 - **Switching sessions** (`/resume`, `/reload`) starts at level 1 again, or at level 3 if pi was expanded.
 
 ## Decisions
