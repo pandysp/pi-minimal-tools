@@ -4,8 +4,8 @@ import { codemodeFailed } from "./codemode-row";
 import { type Block, isNarration } from "./narration";
 
 /**
- * Level 1 folds the finished tool calls of a group into one summary line. A group is a run of tool calls
- * that nothing visible interrupts: your messages and the agent's text end it; its thinking does not.
+ * Level 1 folds the finished tool calls of a group into one summary line. A group is the tool calls of one turn, like in
+ * Claude Code: the agent's text, notes and thinking do not split it; your messages and other messages in the chat do.
  * Groups and outcomes come from the saved session, so a resumed session looks the same as a live one.
  * A call folds once it has finished and something later shows (the next call, text or a message), so the
  * latest call stays visible as its row while the model thinks about the next one.
@@ -23,11 +23,9 @@ interface Call {
 	followed: boolean;
 }
 
-/** Text on screen: the agent's words, including its notes between tool calls, but not its reasoning. */
-const visibleText = (blocks: Block[]) => blocks.some((block) => (block.type === "text" && !!block.text?.trim()) || isNarration(block));
-
-/** An assistant message goes on after its thinking: pi draws its text or a tool call. */
-export const goesOn = (blocks: Block[]) => visibleText(blocks) || blocks.some((block) => block.type === "toolCall");
+/** An assistant message goes on after its thinking: pi draws its text, a note between tool calls or a tool call. */
+export const goesOn = (blocks: Block[]) =>
+	blocks.some((block) => (block.type === "text" && !!block.text?.trim()) || block.type === "toolCall" || isNarration(block));
 
 /** The model is writing a tool call or text that is not saved yet. pi draws it before it saves it. */
 let writingVisible = false;
@@ -93,7 +91,6 @@ function build(manager: SessionManager): Groups {
 			continue;
 		}
 		const blocks = (Array.isArray(message.content) ? message.content : []) as (Block & { id?: string; name?: string; arguments?: unknown })[];
-		if (visibleText(blocks)) end();
 		for (const block of blocks) {
 			if (block.type !== "toolCall" || !block.id) continue;
 			if (!foldable.has(block.name ?? "")) {

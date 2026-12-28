@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.1.7
+
+- Level 1 shows one summary line per turn, like Claude Code: `▸ Ran 5 commands` sits below the agent's notes and right above its answer, and moves down while the agent works. Before, every note and text started a new line. A click opens the rows above the line, each in its own place between the notes.
+
 ## 0.1.6
 
 - Claude's notes between tool calls show as text with a dim `· summary`, like in Claude Code, at every level. Before, pi hid them behind `Thinking...`, and level 1 hid them completely. They are Anthropic's short summaries: Claude's exact words reach pi only encrypted. A note starts a new summary line, like the agent's other text.

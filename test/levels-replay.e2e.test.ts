@@ -22,10 +22,10 @@ describe("Ctrl+O levels in real pi with an isolated profile", { timeout: 300_000
 		expect(tools(await replay("session-levels.jsonl", true, cwd, { presses: 3 })).map((l) => l.trimEnd())).toEqual(summary);
 	});
 
-	it("a click on the summary line opens the group at level 1: the summary stays on top, the rows show below", async () => {
+	it("a click on the summary line opens the group at level 1: the rows show above it", async () => {
 		const cwd = replayDir("levels-click", { hideThinkingBlock: true });
 		const opened = tools(await replay("session-levels.jsonl", true, cwd, { click: "Ran 3 commands" })).join("\n");
-		expect(opened).toContain("▾ Ran 3 commands (2 failed), read 1 file (ctrl+o to expand)");
+		expect(opened.trimEnd().split("\n").at(-1)).toBe("▾ Ran 3 commands (2 failed), read 1 file (ctrl+o to expand)");
 		for (const row of ["$ ./first-check.sh", "read notes.md", "second failure", "hidden-success"]) expect(opened).toContain(row);
 		// Collapsed rows, as at level 2: the first failure shows 3 of its 10 lines.
 		expect(opened).not.toContain("first failure line 10");
