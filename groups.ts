@@ -1,6 +1,7 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { bashFailed } from "./bash-row";
 import { codemodeFailed } from "./codemode-row";
+import { type Block, isNarration } from "./narration";
 
 /**
  * Level 1 folds the finished tool calls of a group into one summary line. A group is a run of tool calls
@@ -22,16 +23,16 @@ interface Call {
 	followed: boolean;
 }
 
-/** Text pi draws: the agent's words, not its thinking. */
-const visibleText = (blocks: { type: string; text?: string }[]) => blocks.some((block) => block.type === "text" && !!block.text?.trim());
+/** Text on screen: the agent's words, including its notes between tool calls, but not its reasoning. */
+const visibleText = (blocks: Block[]) => blocks.some((block) => (block.type === "text" && !!block.text?.trim()) || isNarration(block));
 
 /** An assistant message goes on after its thinking: pi draws its text or a tool call. */
-export const goesOn = (blocks: { type: string; text?: string }[]) => visibleText(blocks) || blocks.some((block) => block.type === "toolCall");
+export const goesOn = (blocks: Block[]) => visibleText(blocks) || blocks.some((block) => block.type === "toolCall");
 
 /** The model is writing a tool call or text that is not saved yet. pi draws it before it saves it. */
 let writingVisible = false;
 export function writing(message: { role?: string; content?: unknown } | undefined) {
-	const blocks = (message?.role === "assistant" && Array.isArray(message.content) ? message.content : []) as { type: string; text?: string }[];
+	const blocks = (message?.role === "assistant" && Array.isArray(message.content) ? message.content : []) as Block[];
 	writingVisible = goesOn(blocks);
 }
 
@@ -91,7 +92,7 @@ function build(manager: SessionManager): Groups {
 			end();
 			continue;
 		}
-		const blocks = (Array.isArray(message.content) ? message.content : []) as { type: string; text?: string; id?: string; name?: string; arguments?: unknown }[];
+		const blocks = (Array.isArray(message.content) ? message.content : []) as (Block & { id?: string; name?: string; arguments?: unknown })[];
 		if (visibleText(blocks)) end();
 		for (const block of blocks) {
 			if (block.type !== "toolCall" || !block.id) continue;

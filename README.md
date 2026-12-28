@@ -19,6 +19,8 @@ Claude Code-style tool rows for [pi](https://pi.dev): the rows that matter stand
 - **Claude Code's dots:** green = succeeded, red = failed, grey = running, on bash, write, edit and codemode rows.
 - **Ctrl+O has three levels.** A session starts at level 1: each run of tool calls becomes one line, such as `▸ Ran 3 commands (2 failed), read 1 file (ctrl+o to expand)`: a grey line with a grey ▸, and only the failed count in red. Your messages and the agent's text start a new line; its thinking does not. The latest call keeps its own row until the next call, text or reply starts to appear, so you see what the agent just did. Click a summary line to open its group: the ▸ turns into ▾ and the rows show below it, indented, as at level 2; a second click closes it. Ctrl+O moves to level 2, the rows described above, then to level 3, pi's normal full view, then back to level 1.
 
+- **Claude's notes between tool calls show as text**, with a dim `· summary` at the end, like in Claude Code. Claude 5 models send these notes as thinking, so pi hides them behind `Thinking...`. They are written for you, but Anthropic shortens most of them to a sentence or two, and the original reaches pi only encrypted. Ask the agent to repeat a note if you need more.
+
 Only the display changes. Pi keeps ownership of execution, settings, schemas and codemode’s stored values. The covered tools use pi’s renderer-only hook: their implementations are not replaced or activated. The model gets exactly the same tools, instructions and results as without the extension, which the tests check against real pi.
 
 ## Install

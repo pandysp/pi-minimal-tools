@@ -11,6 +11,7 @@ import { shortWrite } from "../write-row";
 import { stockCodemode } from "./helpers/codemode";
 import { GREY, plain } from "./helpers/claude-code";
 import { liveRow } from "./helpers/row";
+import { NARRATION_SIGNATURE, REASONING_SIGNATURE } from "./helpers/signatures";
 
 /** pi's real in-memory session, filled the way pi saves a conversation. */
 function chat() {
@@ -21,11 +22,11 @@ function chat() {
 		sm,
 		user: (text: string) => save({ role: "user", content: text, timestamp: 0 }),
 		/** One assistant message: optional thinking and text, then tool calls ([id, tool, args]). */
-		assistant: (calls: [string, string, Record<string, unknown>][], { text = "", thinking = "" } = {}) =>
+		assistant: (calls: [string, string, Record<string, unknown>][], { text = "", thinking = "", thinkingSignature = "" } = {}) =>
 			save({
 				role: "assistant",
 				content: [
-					...(thinking ? [{ type: "thinking", thinking }] : []),
+					...(thinking ? [{ type: "thinking", thinking, thinkingSignature }] : []),
 					...(text ? [{ type: "text", text }] : []),
 					...calls.map(([id, name, args]) => ({ type: "toolCall", id, name, arguments: args })),
 				],
@@ -210,6 +211,19 @@ describe("level 1: one summary line per group", () => {
 		expect(row("b2", "bash", { command: "pwd" }, { text: "/tmp" })).toEqual([]);
 		expect(row("b3", "bash", { command: "date" }, { text: "today" })).toEqual(["▸ Ran 1 command (ctrl+o to expand)"]);
 		expect(row("b4", "bash", { command: "whoami" }, { text: "me" })).toEqual(["▸ Ran 1 command (ctrl+o to expand)"]);
+	});
+
+	it("Claude's note between tool calls ends a group, like its text", () => {
+		const c = chat();
+		c.user("go");
+		c.assistant([["b1", "bash", { command: "ls" }]]);
+		c.result("b1", "bash", "a.txt");
+		c.assistant([["b2", "bash", { command: "pwd" }]], { thinking: "Found a.txt.", thinkingSignature: NARRATION_SIGNATURE });
+		c.result("b2", "bash", "/tmp");
+		c.assistant([], { text: "Done." });
+		session({ sm: c.sm });
+		expect(row("b1", "bash", { command: "ls" }, { text: "a.txt" })).toEqual(["▸ Ran 1 command (ctrl+o to expand)"]);
+		expect(row("b2", "bash", { command: "pwd" }, { text: "/tmp" })).toEqual(["▸ Ran 1 command (ctrl+o to expand)"]);
 	});
 
 	it("an extension message ends a group only when pi shows it", () => {
@@ -493,5 +507,52 @@ describe("level 1 hides Thinking... once the message goes on", () => {
 		expect([proto.updateContent, proto.render]).toEqual(before);
 		session();
 		expect(draw(rowOf(thinking, call))).toEqual([]);
+	});
+});
+
+describe("Claude's notes between tool calls show as text", () => {
+	hideThinking({ on: vi.fn() } as unknown as ExtensionAPI);
+	const reasoning = { type: "thinking", thinking: "Private reasoning.", thinkingSignature: REASONING_SIGNATURE };
+	const note = { type: "thinking", thinking: "Found the bug in m1.py.\n\n", thinkingSignature: NARRATION_SIGNATURE };
+	const call = { type: "toolCall", id: "t1", name: "bash", arguments: { command: "ls" } };
+	const message = (...content: object[]) => ({ role: "assistant", content, stopReason: "toolUse", timestamp: 0 }) as never;
+	const rowOf = (hideThinking: boolean, ...content: object[]) => new AssistantMessageComponent(message(...content), hideThinking);
+	const draw = (row: AssistantMessageComponent) => plain(row.render(80)).map((line) => line.replaceAll("\u00a0", " "));
+	const shown = " Found the bug in m1.py. · summary";
+
+	it("at every level, with the reasoning hidden as before; the row keeps the signed blocks", async () => {
+		const pi = session();
+		const row = rowOf(true, reasoning, note, call);
+		expect(draw(row)).toEqual(["", shown]);
+		await pi.ctrlO();
+		expect(draw(row)).toEqual(["", " Thinking...", "", shown]);
+		await pi.ctrlO();
+		expect(draw(row)).toEqual(["", " Thinking...", "", shown]);
+		expect(row.lastMessage?.content).toEqual([reasoning, note, call]);
+	});
+
+	it("with thinking shown in full (Ctrl+T), apart from the reasoning; only the mark is dim", () => {
+		session();
+		const row = rowOf(false, reasoning, note, call);
+		expect(draw(row)).toEqual(["", " Private reasoning.", "", shown]);
+		expect(row.render(80).at(-1)).toContain("\x1b[2m·\u00a0summary\x1b[22m");
+	});
+
+	it("once its signature arrives while streaming", () => {
+		session();
+		const row = rowOf(true, { ...note, thinkingSignature: "" });
+		expect(draw(row)).toEqual(["", " Thinking..."]);
+		row.updateContent(message(note), true);
+		expect(draw(row)).toEqual(["", shown]);
+	});
+
+	it.each([
+		["reasoning", reasoning],
+		["no signature", { type: "thinking", thinking: "x" }],
+		["a broken signature", { type: "thinking", thinking: "x", thinkingSignature: "%%%" }],
+		["an empty note", { ...note, thinking: "" }],
+	])("not for %s", (_what, block) => {
+		session();
+		expect(draw(rowOf(true, block, call))).toEqual([]);
 	});
 });
