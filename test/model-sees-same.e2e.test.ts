@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -6,8 +7,13 @@ import { REPO, copySession, runPi, tempDir } from "./helpers/pi";
 const FIXTURES = join(REPO, "test/fixtures");
 
 
-// Two stock runs of the same resumed session were measured byte-identical (2026-09-26),
-// so any difference below comes from the extension.
+// Compare every field and every attempt, but never print raw provider requests on failure.
+// pi session 01a20104 · 2026-11-22
+function expectSameRequests(ext: unknown[], stock: unknown[]) {
+	expect(ext.length, "number of provider requests").toBe(stock.length);
+	for (let i = 0; i < stock.length; i++) expect(isDeepStrictEqual(ext[i], stock[i]), `request ${i + 1} differs`).toBe(true);
+}
+
 // Real pi calls the real model: allow minutes, not vitest's default 5 seconds.
 describe("rule 1: the model is sent exactly what it would be sent without the extension", { timeout: 300_000 }, () => {
 	it("a resumed session with bash and read history sends the identical request, codemode switched on", async () => {
@@ -16,8 +22,8 @@ describe("rule 1: the model is sent exactly what it would be sent without the ex
 		const run = async (withExtension: boolean) =>
 			(await runPi({ cwd, prompt: "Reply with just: ok", withExtension, session: copySession("session-bash-read.jsonl", cwd) })).requests;
 		const [ext, stock] = [await run(true), await run(false)];
-		expect(JSON.stringify(stock)).toContain('"codemode"');
-		expect(ext).toEqual(stock);
+		expect(JSON.stringify(stock).includes('"codemode"')).toBe(true);
+		expectSameRequests(ext, stock);
 	});
 
 	it("dedicated grep/find/ls declarations and recorded results are identical with the tools enabled", async () => {
@@ -25,8 +31,9 @@ describe("rule 1: the model is sent exactly what it would be sent without the ex
 		const run = async (withExtension: boolean) =>
 			(await runPi({ cwd, prompt: "Reply with just: ok", withExtension, session: copySession("session-look.jsonl", cwd) })).requests;
 		const [stock, ext] = [await run(false), await run(true)];
-		for (const name of ["grep", "find", "ls"]) expect(JSON.stringify(stock)).toContain(`"name":"${name}"`);
-		expect(ext).toEqual(stock);
+		// With a Claude subscription, pi sends some tools under Claude Code's names: "Grep".
+		for (const name of ["grep", "find", "ls"]) expect(JSON.stringify(stock).toLowerCase().includes(`"name":"${name}"`), name).toBe(true);
+		expectSameRequests(ext, stock);
 	});
 
 	it("switching tools off in settings stays respected (no tool gets switched back on)", async () => {
@@ -34,7 +41,7 @@ describe("rule 1: the model is sent exactly what it would be sent without the ex
 		const cwd = tempDir("r74", { defaultTools: ["read"] });
 		const run = async (withExtension: boolean) => (await runPi({ cwd, prompt: "Reply with just: ok", withExtension })).requests;
 		const [stock, ext] = [await run(false), await run(true)];
-		expect(ext).toEqual(stock);
+		expectSameRequests(ext, stock);
 	});
 
 	it("built-in codemode switched off in settings stays off", async () => {
@@ -43,8 +50,8 @@ describe("rule 1: the model is sent exactly what it would be sent without the ex
 		const [stock, ext] = [await run(false), await run(true)];
 		// The extension does not bring codemode back, not even as an inactive tool.
 		expect(ext.codemode).toEqual(["none"]);
-		expect(JSON.stringify(stock.requests)).not.toContain('"codemode"');
-		expect(ext.requests).toEqual(stock.requests);
+		expect(JSON.stringify(stock.requests).includes('"codemode"')).toBe(false);
+		expectSameRequests(ext.requests, stock.requests);
 	});
 
 	it("codemode scripts run their tools and keep stored values across calls, as without the extension", async () => {
@@ -53,7 +60,7 @@ describe("rule 1: the model is sent exactly what it would be sent without the ex
 		for (const withExtension of [false, true]) {
 			const cwd = tempDir(withExtension ? "cm-ext" : "cm-stock", { defaultTools: ["+codemode"] });
 			const { requests } = await runPi({ cwd, prompt, withExtension });
-			expect(JSON.stringify(requests.at(-1)), withExtension ? "extension" : "stock").toMatch(/cm-42.*stored=42/s);
+			expect(/cm-42.*stored=42/s.test(JSON.stringify(requests.at(-1))), withExtension ? "extension" : "stock").toBe(true);
 		}
 	});
 
@@ -72,23 +79,19 @@ describe("rule 1: the model is sent exactly what it would be sent without the ex
 		const ext = await lastRequest(true);
 		for (const [label, { cwd, request }] of [["stock", stock], ["extension", ext]] as const) {
 			const text = JSON.stringify(request);
-			expect(text, label).toContain("prefix=applied shell=applied");
-			expect(text, label).toContain(cwd);
+			expect(text.includes(`prefix=applied shell=applied\\n${cwd}`), `${label}: marked shell output followed by pwd`).toBe(true);
 		}
 	});
 
 	it("a broken settings file: pi warns and carries on exactly as without the extension", async () => {
-		// Same folder for both runs. Stock runs first with valid project settings (only switching off an
-		// installed copy of this package); a broken file makes pi fall back to exactly those defaults.
+		// A malformed project file cannot exclude an installed copy. Turn off discovery for
+		// both arms; the other cases run with the user's full setup.
 		const cwd = tempDir("broken-settings");
-		// All extensions still load, but this test isolates settings recovery from Hydra’s
-		// background model calls/shutdown. The other tests retain the user’s active heads.
-		const flags = ["--hydra-heads", "none"];
-		const stock = await runPi({ cwd, prompt: "Reply with just: ok", withExtension: false, flags });
 		writeFileSync(join(cwd, ".pi/settings.json"), "{ broken json");
-		const ext = await runPi({ cwd, prompt: "Reply with just: ok", withExtension: true, flags });
-		// Stock pi's own warning (measured for stock in decision A18) still appears with the extension.
-		expect(ext.printed).toContain("Warning: Invalid settings file");
-		expect(ext.requests).toEqual(stock.requests);
+		const run = (withExtension: boolean) => runPi({ cwd, prompt: "Reply with just: ok", withExtension, flags: ["--no-extensions"] });
+		const stock = await run(false);
+		const ext = await run(true);
+		for (const arm of [stock, ext]) expect(arm.printed.includes("Warning: Invalid settings file")).toBe(true);
+		expectSameRequests(ext.requests, stock.requests);
 	});
 });
